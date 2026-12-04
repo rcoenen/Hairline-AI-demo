@@ -1,7 +1,7 @@
 # Hairline: handoff
 
 A C64 demo in early prototyping. This file carries over conversations from 2026-12-01 to 2026-12-03.
-Status: a 20-second sketch runs (`proto/02_sketch`, see "Sketch 02" below). It writes the word,
+Status: a 20-second sketch runs (`src`, see "Sketch 02" below). It writes the word,
 pulls it into a horizon, breathes, and folds it into a window with rain. It has one SID voice.
 Rob has not watched or heard it yet. One-line concept approved 2026-12-01.
 
@@ -104,8 +104,8 @@ feeling? Rob's verdict is the next step.
 ### Run it
 
 ```sh
-tools/build_sketch.sh --preview        # generator + ACME -> build/sketch.prg, preview PNGs
-x64sc -pal -autostart build/sketch.prg # WITH SOUND: one low pulse note from second 1
+tools/build_prg.sh --preview        # generator + ACME -> build/hairline.prg, preview PNGs
+x64sc -pal -autostart build/hairline.prg # WITH SOUND: one low pulse note from second 1
 ```
 
 Claude only ever ran it muted. Nobody has heard the sound yet.
@@ -126,13 +126,13 @@ After 20 s it holds the window with rain.
 
 ### How it is built
 
-- `tools/gen_sketch.py` makes all shapes in Python: the word as Catmull-Rom curves through
+- `tools/gen_hairline.py` makes all shapes in Python: the word as Catmull-Rom curves through
   hand-set control points (our own design, no font), the pull, breath and fold as functions.
   It writes one 8-byte record per 25 Hz tick: either "first n points of the word", or a
   pointer to a point stream, plus the cell box to clear, rain, and window light. It also
   writes 50 Hz filter cutoff and pulse width tables. `--preview` draws every tick with the
-  same line algorithm into `build/sketch_frames/` and `build/sketch_sheet.png`.
-- `proto/02_sketch/sketch.asm` (ACME) is the player. Two hires bitmaps sit in VIC banks 1 and 2
+  same line algorithm into `build/frames/` and `build/sheet.png`.
+- `src/hairline.asm` (ACME) is the player. Two hires bitmaps sit in VIC banks 1 and 2
   and are swapped in the IRQ at raster line 252. The time comes from the IRQ frame counter, so
   slow renders drop frames instead of drifting from the music. Lines are Bresenham with both
   ends drawn and x stored halved (2 px grid). Erasing is either clearing the old cell box or
@@ -149,7 +149,7 @@ After 20 s it holds the window with rain.
 | Pull | about 15, worst 12 at the start | 922 px of word in about 200 segments; the slowest part |
 | Breath, fold, window with rain | 22 to 25 | The fold dipped to about 12 before the two fixes below |
 
-Correctness: `tools/sketch_shots.py` screenshots VICE every 0.5 s and compares each shot with the
+Correctness: `tools/shots.py` screenshots VICE every 0.5 s and compares each shot with the
 preview frames. Every shot from 0 to 20 s matched with 0 wrong pixels, on the build before the
 last tolerance change. Re-run it once on the current data.
 
@@ -209,7 +209,7 @@ last tolerance change. Re-run it once on the current data.
   the BASIC start screen.
 - Loader (Rob chose Sparkle, 12-04): `tools/build_disk.sh` builds `build/hairline.d64` with
   Sparkle 3 (BSD-3, Sparta/OMG, licence in `licenses/`; an agreed exception to "our own code
-  only"). Bundle 0 is `proto/02_sketch/stage1.asm` at $cc00. It turns the screen off and runs
+  only"). Bundle 0 is `src/loader.asm` at $cc00. It turns the screen off and runs
   raster-interrupt border stripes in random colours, tape-loader style, while it loads bundle 1:
   the demo, in four pieces that skip the screens and bitmaps (121 blocks packed to 59). Then it
   resets the drive, sets the VIC bank bits of $dd02 back to outputs (without this the VIC stayed
@@ -218,8 +218,8 @@ last tolerance change. Re-run it once on the current data.
   Run: `x64sc -pal -drive8truedrive -autostart build/hairline.d64`. Rob: "it works".
 - Glow (12-04): the settled line is now light grey ($f0 screens). While the word is written,
   and on the two i-dot taps, each 8x8 cell the pen reaches turns white for 4 ticks (0.16 s), then yellow
-  for 14 ticks (0.56 s; Rob: 2+6 too short, 6+26 too much), then light grey (`GLOW` in `tools/gen_sketch.py`; 300 colour events at `GLOWEV`,
-  applied by `glow` in the player). `tools/sketch_shots.py` now counts any non-black pixel as
+  for 14 ticks (0.56 s; Rob: 2+6 too short, 6+26 too much), then light grey (`GLOW` in `tools/gen_hairline.py`; 300 colour events at `GLOWEV`,
+  applied by `glow` in the player). `tools/shots.py` now counts any non-black pixel as
   ink. Pixel check: 38 shots, 3 to 22 s, all 0 wrong. Colours checked by eye on 3 screenshots.
 - The pull at about 12 to 15 fps is visibly less smooth than the rest. Ideas: carry the
   bitmap pointer from one segment to the next instead of setting it up each time, a looser

@@ -1,9 +1,9 @@
-"""Screenshot build/sketch.prg in VICE (muted, headless) at many moments and match each shot
-against the preview frames from tools/gen_sketch.py --preview.
+"""Screenshot build/hairline.prg in VICE (muted, headless) at many moments and match each shot
+against the preview frames from tools/gen_hairline.py --preview.
 
-usage: python3 tools/sketch_shots.py [first_s last_s step_s]
+usage: python3 tools/shots.py [first_s last_s step_s]
 Prints, per shot: seconds since power-on, best matching 25 Hz preview frame, wrong pixels.
-Writes build/sketch_vice_sheet.png.
+Writes build/vice_sheet.png.
 """
 import os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -21,7 +21,7 @@ def shot(t):
     subprocess.run(['x64sc', '-default', '-console', '-pal', '+sound', '-sounddev', 'dummy', '-warp',
                     '-jamaction', '5', '+autostart-delay-random', '-autostartprgmode', '1',
                     '-limitcycles', str(int(t * CPS)), '-exitscreenshot', out,
-                    '-autostart', 'build/sketch.prg'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    '-autostart', 'build/hairline.prg'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return out
 
 
@@ -33,14 +33,14 @@ def ink(im):
 ref = {}
 def ref_ink(T):
     if T not in ref:
-        ref[T] = ink(Image.open(f'build/sketch_frames/{T:04d}.png'))
+        ref[T] = ink(Image.open(f'build/frames/{T:04d}.png'))
     return ref[T]
 
 
 with ThreadPoolExecutor(8) as ex:
     files = list(ex.map(shot, times))
 
-NFRAMES = len([f for f in os.listdir('build/sketch_frames') if f.endswith('.png')])
+NFRAMES = len([f for f in os.listdir('build/frames') if f.endswith('.png')])
 rows, prev = [], 0
 sheet = Image.new('RGB', (8 * 192, ((len(times) + 7) // 8) * 136), (40, 40, 40))
 dr = ImageDraw.Draw(sheet)
@@ -56,5 +56,5 @@ for n, (t, fn) in enumerate(zip(times, files)):
     x, y = (n % 8) * 192, (n // 8) * 136
     sheet.paste(im.resize((192, 120)), (x, y))
     dr.text((x + 2, y + 122), f'{t:.1f}s  T={best}  x{wrong}', fill=(255, 200, 0))
-sheet.save('build/sketch_vice_sheet.png')
-print('build/sketch_vice_sheet.png')
+sheet.save('build/vice_sheet.png')
+print('build/vice_sheet.png')

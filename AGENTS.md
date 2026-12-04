@@ -38,11 +38,11 @@ Project state, design and measurements are in `HANDOFF.md`; read it first.
 
 ## Checking your work
 
-- Build: `tools/build_sketch.sh --preview` (generator + ACME, writes `build/`).
-- Pixels: `python3 tools/sketch_shots.py 3 47 0.5` compares VICE screenshots with the
+- Build: `tools/build_prg.sh --preview` (generator + ACME, writes `build/`).
+- Pixels: `python3 tools/shots.py 3 47 0.5` compares VICE screenshots with the
   preview frames. 0 wrong pixels is the bar. Ink is any non-black pixel. Differences only in the lower rows usually
   mean the screenshot was taken mid-frame.
-- Speed: `python3 tools/vice_peek.py build/sketch.prg 0f 1100 cf00 cff9 cffe 484c` reads the
+- Speed: `python3 tools/vice_peek.py build/hairline.prg 0f 1100 cf00 cff9 cffe 484c` reads the
   per-step render counts (2 per step = every 25 Hz tick).
 - Look at the result yourself (a screenshot or contact sheet) before reporting it.
 

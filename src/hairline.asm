@@ -1,21 +1,21 @@
-; Hairline, 20 second sketch: one stroke writes the word, the thread is pulled into a
+; Hairline: one stroke writes the word, the thread is pulled into a
 ; horizon, it breathes, then folds into a window with rain inside. One SID voice whose
 ; filter follows the line.
 ;
-; Build: tools/build_sketch.sh (runs tools/gen_sketch.py, then ACME). PAL only.
+; Build: tools/build_prg.sh (runs tools/gen_hairline.py, then ACME). PAL only.
 ;
 ; Two hires bitmaps in two VIC banks: buffer 0 = bank 1 (screen $4000, bitmap $6000),
 ; buffer 1 = bank 2 (screen $8000, bitmap $a000). The IRQ shows the other buffer once the
 ; main loop has finished drawing it.
 ;
-; Each 25 Hz tick has an 8-byte record (tools/gen_sketch.py):
+; Each 25 Hz tick has an 8-byte record (tools/gen_hairline.py):
 ;   0 cnt       word mode: draw the first cnt points of the word; 0 = stream mode
 ;   1,2 stream  (x2, y) pairs; y = $fe lifts the pen, y = $ff ends
 ;   3,4 c0,c1   cell columns and
 ;   5,6 r0,r1   cell rows of everything this tick draws; cleared before the next picture
 ;   7 caption  bits 7-5: caption 1..7 (0 = none); bits 4-0: height / 2, 31 = full (64)
 !cpu 6510
-!to "build/sketch.prg", cbm
+!to "build/hairline.prg", cbm
 
 RCOUNT = $cf00          ; renders per 2 ticks, 250 bytes, wraps after 20 s (measuring only)
 MAGIC  = $cffe          ; "HL" once running (for tools/vice_peek.py)
@@ -1004,5 +1004,5 @@ flashtab !byte 1,1,7,7,1,1,13,13,3,3,14,14,4,4,6,6,11,11,0
 flashend
 
 codeend
-!source "build/sketch_data.asm"
+!source "build/hairline_data.asm"
 !if codeend > REC { !error "code runs into the records at ", REC }

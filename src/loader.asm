@@ -1,4 +1,4 @@
-; Hairline, first part on disk: loading action while Sparkle loads the demo.
+; Hairline loader, first part on disk: loading action while Sparkle loads the demo.
 ;
 ; Sparkle (Sparta/OMG, BSD-3, see licenses/Sparkle-LICENSE.txt) loads this as bundle 0
 ; and jumps here with interrupts off and $01 = $35. The screen goes off so the whole
@@ -7,11 +7,11 @@
 ; drive is reset (the demo switches VIC banks through $dd00, which the loader also uses)
 ; and the demo starts.
 !cpu 6510
-!to "build/stage1.prg", cbm
+!to "build/loader.prg", cbm
 
 Sparkle_SendCmd  = $17a
 Sparkle_LoadNext = $21c
-DEMO   = $080d          ; start of proto/02_sketch/sketch.asm
+DEMO   = $080d          ; start of src/hairline.asm
 seed   = $05            ; Sparkle uses $02-$04
 
 * = $cc00

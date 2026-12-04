@@ -2,7 +2,7 @@
 frame counter passes a value. Talks to VICE's remote monitor on 127.0.0.1:6510.
 
 usage: python3 tools/vice_peek.py PRG COUNTER_ADDR UNTIL START END [MAGIC_ADDR MAGIC_HEX]
-  e.g. tools/vice_peek.py build/sketch.prg 15 1100 c200 c2f9 c2fe 484c
+  e.g. tools/vice_peek.py build/hairline.prg 15 1100 c200 c2f9 c2fe 484c
 Addresses in hex, UNTIL decimal. With MAGIC, waits until those bytes are in memory first,
 so a counter that BASIC also uses before the program starts is not read too early.
 Prints the bytes START..END, comma separated.
