@@ -85,7 +85,11 @@ gptr    = $4d           ; 2, next glow colour event
         !byte 0
 +       !word 0
 
-start   sei
+start   jmp cold                ; $080d: BASIC's SYS, when run as a single .prg
+        jmp warm                ; $0810: from the disk loader, screens and bitmaps ready
+
+prologue
+        sei
         lda #$7f
         sta $dc0d
         sta $dd0d
@@ -99,6 +103,9 @@ start   sei
         inx
         cpx #$50
         bne -
+        rts
+
+cold    jsr prologue
         ; screens: light grey ink on black (the glow lights cells white and yellow)
         lda #$f0
         ldx #0
@@ -136,6 +143,23 @@ start   sei
         inc tmp+1
         dex
         bne -
+        jmp common
+
+; The loader has filled the screens, cleared the bitmaps and drawn the opening line into
+; both of them. Tell the bookkeeping so the first clear of each buffer erases that line.
+warm    jsr prologue
+        ldx #1
+-       lda #0
+        sta bc0,x
+        lda #39
+        sta bc1,x
+        lda #PENY >> 3
+        sta br0,x
+        sta br1,x
+        dex
+        bpl -
+
+common
         ldx #0
 -       sta RCOUNT,x
         inx

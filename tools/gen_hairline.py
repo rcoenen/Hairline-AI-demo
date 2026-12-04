@@ -487,7 +487,7 @@ def emit(path):
          f'GATEOFF = {(END_START + CONTRACT) * 2}', f'MUTE = {(END_START + CONTRACT) * 2 + 60}',
          f'FLASH = {(END_START + CONTRACT + 21) * 2}',
          f'RESETF = {(END_START + CONTRACT + 21) * 2 + 19 + 50}', f'GLOWEV = ${glow_at:04x}',
-         f'GATEON = {(INTRO + 25) * 2}', '']
+         f'GATEON = {(INTRO + 25) * 2}', f'PENY = {TQ[0][1]}', '']
     def block(addr, data):
         L.append(f'* = ${addr:04x}')
         for i in range(0, len(data), 16):

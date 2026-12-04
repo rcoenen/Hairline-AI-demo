@@ -299,10 +299,15 @@ experiments. Read-only for this project.
   `build/pen.asm`). It holds that line 40 frames, then starts the demo. The demo now opens with
   20 ticks (`INTRO`) of that line, display width, shrinking into the pen's first pixel. The
   timeline is shifted by `INTRO`, the note's gate is at `GATEON`, and the demo is 51.8 s.
+  Follow-up (Rob: "almost, the line breaks and there is a black gap"): the loader now prepares
+  the demo while the stripes still run (screens, cleared bitmaps, the opening line drawn in
+  both), holds the single line with writes exactly at line starts, switches the display on so
+  the bitmap line takes over on the same raster line, and enters the demo at its warm entry
+  ($0810; the cold entry $080d still serves the single .prg). Checked frame by frame: every
+  frame from the squeeze to the shrink shows the line; only the border part of it disappears
+  at the switch.
   Lessons: a new stripe costs about 100 cycles, more than a raster line, so wait for "this line
   or later", never one exact line. Write `$d020` only on a change: the 8565 VIC-II that VICE
-  emulates leaves a grey dot at every colour write. Known blemishes: the single line has a
-  small step where the write lands mid-line, and there is about 0.25 s of black between the
-  loader's line and the demo's while the demo clears memory.
+  emulates leaves a grey dot at every colour write. (The step and the black gap are fixed, see above.)
 - Git: repository created 12-04 at Rob's request, first commit on `main`. `build/` is
   ignored; run `tools/build_disk.sh` to regenerate everything. No remote.
