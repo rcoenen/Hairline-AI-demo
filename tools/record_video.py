@@ -19,10 +19,13 @@ frames = int(float(sys.argv[1]) * 50) if len(sys.argv) > 1 else resetf + 200
 
 shutil.rmtree('build/vid', ignore_errors=True); os.makedirs('build/vid')
 if os.path.exists('build/vid.wav'): os.remove('build/vid.wav')
+# VICE runs inside build/ (ignored by git): a command garbled while the emulator runs can save a
+# screenshot under a broken name, and that must not land in the repository.
 vice = subprocess.Popen(['x64sc', '-default', '-console', '-pal', '-sound', '-sounddev', 'wav',
-                         '-soundarg', 'build/vid.wav', '+autostart-delay-random', '-autostartprgmode', '1',
+                         '-soundarg', 'vid.wav', '+autostart-delay-random', '-autostartprgmode', '1',
                          '-remotemonitor', '-remotemonitoraddress', 'ip4://127.0.0.1:6510',
-                         '-autostart', 'build/hairline.prg'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                         '-autostart', 'hairline.prg'], cwd='build',
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
     for _ in range(100):
         try:
@@ -53,7 +56,7 @@ try:
     f0 = (lambda m: m[0] + 256 * m[1])(mem(0x0f, 0x10))
     i = 0
     while i < frames:
-        cmd(f'screenshot "build/vid/{i:05d}.png" 2')
+        cmd(f'screenshot "vid/{i:05d}.png" 2')
         i += 1
         try:
             cmd('x', b'Stop on')
@@ -63,7 +66,7 @@ try:
     s.settimeout(10)
     for _ in range(110):                # then about 2 s of the reset and the start screen, by the clock
         time.sleep(0.015)
-        cmd(f'screenshot "build/vid/{i:05d}.png" 2'); i += 1
+        cmd(f'screenshot "vid/{i:05d}.png" 2'); i += 1
         s.sendall(b'x\n')
     print(f'{i} frames')
     s.sendall(b'quit\n')
