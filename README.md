@@ -34,7 +34,7 @@ x64sc -pal -drive8truedrive -autostart build/hairline.d64
 ```
 
 Needs ACME, Python 3 with Pillow and NumPy, VICE, and the Sparkle 3 tool (set `SPARKLE` to its
-path; see `tools/build_disk.sh`). `tools/record_video.py` renders `build/hairline.mp4`.
+path; see `tools/build_disk.sh`). `tools/record_video.py` renders `build/hairline.mp4` (the demo); with `--disk`, `build/hairline_disk.mp4` (from the C64 start screen, through the load, to the reset).
 
 The design, decisions and measurements are in `HANDOFF.md`; the working rules in `AGENTS.md`.
 

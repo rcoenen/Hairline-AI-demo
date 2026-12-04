@@ -4,9 +4,15 @@ VICE (Homebrew) has no video recorder, so: run build/hairline.prg with the remot
 WAV sound file, break at the demo's interrupt (once per frame), save a screenshot at every break,
 continue. Emulation stops at each break, so the WAV stays in emulated time. Then FFmpeg joins
 the frames (50 fps) and the sound, from the first frame on.
-Covers the demo itself, not the disk loader before it.
 
-usage: python3 tools/record_video.py [seconds]      (default: until shortly after the reset)
+With --disk it records build/hairline.d64 from power-on instead: the start screen, LOAD, the
+loader stripes, the demo and the reset. There is no demo interrupt to break on before the demo
+runs, so it breaks on any instruction at the start of raster line 256 (in the lower border),
+once per frame whatever runs; VICE's cycle counter drops a second stop in the same frame and
+syncs the sound, which starts at power-on. -> build/hairline_disk.mp4
+
+usage: python3 tools/record_video.py [seconds]          (default: until shortly after the reset)
+       python3 tools/record_video.py --disk [seconds]   (default: 86 s from power-on)
 """
 import os, re, shutil, socket, subprocess, sys, time
 
@@ -15,16 +21,19 @@ subprocess.run(['acme', '-l', 'build/hairline.sym', 'src/hairline.asm'], check=T
 sym = {k: int(v, 16) for k, v in re.findall(r'^\s*(\w+)\s*=\s*\$([0-9a-f]+)', open('build/hairline.sym').read(), re.M)}
 data = open('build/hairline_data.asm').read()
 resetf = int(re.search(r'^RESETF = (\d+)', data, re.M).group(1))
-frames = int(float(sys.argv[1]) * 50) if len(sys.argv) > 1 else resetf + 200
+disk = '--disk' in sys.argv
+args = [a for a in sys.argv[1:] if a != '--disk']
+frames = int(float(args[0]) * 50) if args else (86 * 50 if disk else resetf + 200)
 
 shutil.rmtree('build/vid', ignore_errors=True); os.makedirs('build/vid')
 if os.path.exists('build/vid.wav'): os.remove('build/vid.wav')
 # VICE runs inside build/ (ignored by git): a command garbled while the emulator runs can save a
 # screenshot under a broken name, and that must not land in the repository.
+start_args = (['-drive8truedrive', '+autostart-warp', '-autostart', 'hairline.d64'] if disk else
+              ['+autostart-delay-random', '-autostartprgmode', '1', '-autostart', 'hairline.prg'])
 vice = subprocess.Popen(['x64sc', '-default', '-console', '-pal', '-sound', '-sounddev', 'wav',
-                         '-soundarg', 'vid.wav', '+autostart-delay-random', '-autostartprgmode', '1',
-                         '-remotemonitor', '-remotemonitoraddress', 'ip4://127.0.0.1:6510',
-                         '-autostart', 'hairline.prg'], cwd='build',
+                         '-soundarg', 'vid.wav', '-remotemonitor', '-remotemonitoraddress',
+                         'ip4://127.0.0.1:6510'] + start_args, cwd='build',
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
     for _ in range(100):
@@ -49,6 +58,19 @@ try:
         return [int(v, 16) for line in out.splitlines()
                 for m in [re.search(r'>C:[0-9a-f]{4}\s+((?:[0-9a-f]{2}\s+)+)', line)] if m for v in m.group(1).split()]
 
+    if disk:
+        cmd('break exec 0000 ffff if (RL == $100) && (CY < $08)', b'BREAK')
+        clock = lambda out: int(re.findall(r'\s(\d+)\s*\n', out)[-1])
+        c0 = last = None; i = 0
+        while i < frames:
+            c = clock(cmd('x', b'Stop on'))
+            if last is not None and c - last < 10000: continue     # a second stop in this frame
+            if c0 is None: c0 = c
+            last = c
+            cmd(f'screenshot "vid/{i:05d}.png" 2'); i += 1
+            if i % 500 == 0: print(f'frame {i}/{frames}', flush=True)
+        s.sendall(b'quit\n')
+        raise SystemExit
     while mem(0xcffe, 0xcfff)[:2] != [0x48, 0x4c]:      # the program has started (its "HL" marker)
         s.sendall(b'x\n'); time.sleep(0.05)
     cmd(f'break {sym["irq"]:04x}', b'BREAK')
@@ -70,6 +92,8 @@ try:
         s.sendall(b'x\n')
     print(f'{i} frames')
     s.sendall(b'quit\n')
+except SystemExit:
+    pass
 finally:
     time.sleep(2); vice.kill()
 
@@ -78,6 +102,15 @@ have = sorted(int(f[:-4]) for f in os.listdir('build/vid'))
 for n in range(1, have[-1] + 1):
     if not os.path.exists(f'build/vid/{n:05d}.png'):
         shutil.copy(f'build/vid/{n - 1:05d}.png', f'build/vid/{n:05d}.png')
+
+if disk:
+    start = c0 / 985248                 # the WAV starts at power-on, cycle 0
+    print(f'first frame at cycle {c0} ({start:.3f} s)')
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', '50', '-i', 'build/vid/%05d.png',
+                    '-ss', f'{start:.3f}', '-i', 'build/vid.wav',
+                    '-vf', 'scale=iw*3:ih*3:flags=neighbor', '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
+                    '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '-shortest', 'build/hairline_disk.mp4'], check=True)
+    print('build/hairline_disk.mp4'); sys.exit()
 
 # The sound: the program's frame counter was f0 at the first screenshot. Find the program start in
 # the WAV from the note's attack (it starts at frame GATEON of the music events) and cut from there.
