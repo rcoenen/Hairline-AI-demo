@@ -317,6 +317,14 @@ experiments. Read-only for this project.
   (r1 bit 7 = at HY, bit 6 = at PENY); a per-tick table did not fit in memory. No sprites, so
   "no sprites" stays true. Checked: 52 screenshots of the display, 0 wrong (one mid-frame
   capture explained), and raster row 163 lit across all 384 pixels at 30 s.
+- Border line follow-up (Rob: "almost perfect; it opens a fraction late, and it flickers now
+  and then"). Flicker: raster line 179 (HY 128) was a badline, and the VIC stalled the
+  interrupt's preparation past the line start, so the left border stayed dark. Now HY = 129
+  (`gen_hairline.py` asserts the border lines are not badlines), `irqb` is armed two lines
+  early, and black is written 57 cycles after the white rather than by polling. Checked: 100
+  screenshots, the border line lit over all 64 border pixels with no stray pixel. Late feeling:
+  in the pull the ends crept into the edges (ease-out). Now points accelerate (e = v^2), so the
+  ends hit the edges and the borders open on impact. Not yet judged by Rob.
 - Music (Rob chose it, 12-04): planned, not started. 150 BPM so a caption is 4 bars, chords
   Am F C G; voice 1 bass (filter still follows the line), voice 2 fast chord arpeggio, voice 3
   a lead (later drawn by the oscilloscope scene).

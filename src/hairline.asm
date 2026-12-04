@@ -970,13 +970,13 @@ irq     pha
         lda #0
         sta swapreq
 +       ldx disp                ; the picture on screen runs through the borders: colour
-        lda bbord,x             ; the border on its raster line (irqb, one line early)
-        beq +
-        clc
+        lda bbord,x             ; the border on its raster line (irqb, two lines early: the
+        beq +                   ; line before is a badline for HY, and a badline stalls the
+        clc                     ; interrupt's preparation past the start of the line)
         adc #51
         sta bline
         sec
-        sbc #1
+        sbc #2
         sta $d012
         lda #<irqb
         sta $fffe
@@ -1090,10 +1090,10 @@ irqb    pha
 -       cpx $d012
         bne -
         sta $d020
-        inx
-        lda #0
--       cpx $d012
+        ldx #10                 ; black 57 cycles after the white: just before the next line's
+-       dex                     ; border, whatever the jitter of the first write
         bne -
+        lda #0
         sta $d020
         lda #252
         sta $d012

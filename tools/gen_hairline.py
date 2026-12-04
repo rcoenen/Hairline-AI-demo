@@ -16,7 +16,8 @@ import script_font
 N = 128            # points per keyframe (x in bytes 0..127, y in 128..255 of one page)
 NT = 255           # points of the written word
 FRAMES = 250       # 20 s
-HY = 128           # horizon y, also the window's bottom edge
+HY = 129           # horizon y. Raster line 51 + HY must not be a badline ((51 + y) & 7 != 3,
+                   # i.e. y & 7 != 0): the border colour write there would sometimes land late.
 WIN = (112, 64, 208, 128)   # window frame: left, top, right, bottom (cell aligned on 3 sides)
 
 # ------------------------------------------------------------------ the word
@@ -103,7 +104,9 @@ def pull(u):
     out = []
     for k, (t, h) in enumerate(zip(TITLE, H)):
         w = 1 - abs(2 * k / (NT - 1) - 1)         # 0 at the ends, 1 in the middle
-        e = smooth((u - 0.45 * w) / 0.55)
+        v = min(max((u - 0.45 * w) / 0.55, 0.0), 1.0)
+        e = v * v                                 # pulled taut: points arrive with speed, so the
+                                                  # ends hit the edges and the borders open on impact
         out.append((lerp(t[0], h[0], e), lerp(t[1], h[1], e)))
     return out
 
@@ -485,6 +488,7 @@ def glow_events():
 
 def emit(path):
     global pc, ri
+    assert (51 + HY) & 7 != 3 and (51 + TQ[0][1]) & 7 != 3, 'border line on a badline'
     glow = glow_events()
     while pc + len(glow) > REGIONS[ri][1]:
         ri += 1; assert ri < len(REGIONS), 'out of memory for glow'; pc = REGIONS[ri][0]
