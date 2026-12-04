@@ -9,13 +9,21 @@ tools/build_prg.sh >/dev/null
 acme -v1 src/loader.asm
 # The demo in four pieces, skipping the screens and bitmaps its start-up code clears anyway.
 end=$(python3 -c "import os; print('%04x' % (0x0801 + os.path.getsize('build/hairline.prg') - 3))")
+# The loader (bundle 0) must survive loading bundle 1: it lives at \$0400-\$07ff, below the demo,
+# and the demo must stay below \$cf00 (its measuring page).
+python3 - <<PY
+import os, sys
+ld = os.path.getsize('build/loader.prg') - 2
+if 0x0400 + ld > 0x0801: sys.exit('loader too big: ends at \$%04x, the demo starts at \$0801' % (0x0400 + ld))
+if 0x$end >= 0xcf00: sys.exit('demo data reaches \$$end, past \$cf00')
+PY
 TAB=$(printf '\t')
 cat > build/hairline.sls <<EOF
 Path:${TAB}"hairline.d64"
 Header:${TAB}HAIRLINE
 ID:${TAB}2026
 Name:${TAB}HAIRLINE
-Start:${TAB}cc00
+Start:${TAB}0400
 Tracks:${TAB}35
 
 File:${TAB}"loader.prg"

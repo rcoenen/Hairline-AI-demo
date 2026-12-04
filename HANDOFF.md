@@ -325,6 +325,11 @@ experiments. Read-only for this project.
   screenshots, the border line lit over all 64 border pixels with no stray pixel. Late feeling:
   in the pull the ends crept into the edges (ease-out). Now points accelerate (e = v^2), so the
   ends hit the edges and the borders open on impact. Not yet judged by Rob.
+- Rob, 12-04: "the demo doesn't load". The snappier pull made more distinct frames, the data
+  grew to $cec7 and overwrote the loader at $cc00 while it ran. The loader now lives at
+  $0400-$07ff (free: the demo starts at $0801), and `tools/build_disk.sh` refuses to build if
+  the loader would reach $0801 or the demo $cf00. Lesson: memory is nearly full; every data
+  change needs that check, and the build now does it.
 - Music (Rob chose it, 12-04): planned, not started. 150 BPM so a caption is 4 bars, chords
   Am F C G; voice 1 bass (filter still follows the line), voice 2 fast chord arpeggio, voice 3
   a lead (later drawn by the oscilloscope scene).

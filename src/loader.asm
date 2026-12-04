@@ -28,7 +28,7 @@ cur     = $09           ; colour of the current stripe
 ptr     = $0b           ; 2
 last    = $0a           ; colour last written to $d020
 
-* = $cc00
+* = $0400                       ; free in the demo: it starts at $0801 (old screen memory)
 start   sei
         lda #$35
         sta $01
