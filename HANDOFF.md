@@ -292,5 +292,17 @@ experiments. Read-only for this project.
 - Palette mood: cold and near-monochrome, or shifting per scene?
 - SID target: 6581 or 8580? They differ most in the filter, which the ending relies on.
 - Public release, and under what name or handle? Is the AI involvement stated in the credits?
+- Loader into the pixel (12-04, Rob chose items 1-3 of the "make it cool" list: music,
+  oscilloscope, loader into the pixel; this is the third, done first). After loading,
+  `src/loader.asm` follows the beam with interrupts off and closes the stripes in from top
+  and bottom, 3 lines per frame, to one white raster line at the pen's height (`PENY` from
+  `build/pen.asm`). It holds that line 40 frames, then starts the demo. The demo now opens with
+  20 ticks (`INTRO`) of that line, display width, shrinking into the pen's first pixel. The
+  timeline is shifted by `INTRO`, the note's gate is at `GATEON`, and the demo is 51.8 s.
+  Lessons: a new stripe costs about 100 cycles, more than a raster line, so wait for "this line
+  or later", never one exact line. Write `$d020` only on a change: the 8565 VIC-II that VICE
+  emulates leaves a grey dot at every colour write. Known blemishes: the single line has a
+  small step where the write lands mid-line, and there is about 0.25 s of black between the
+  loader's line and the demo's while the demo clears memory.
 - Git: repository created 12-04 at Rob's request, first commit on `main`. `build/` is
   ignored; run `tools/build_disk.sh` to regenerate everything. No remote.

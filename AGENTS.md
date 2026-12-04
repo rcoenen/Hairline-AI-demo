@@ -52,7 +52,7 @@ Project state, design and measurements are in `HANDOFF.md`; read it first.
 - After editing a file with a shell command, read it again before using the Write tool.
 - `timeout` is `gtimeout` from Homebrew. Foreground `sleep` may be blocked; wait inside a
   Python script or run in the background.
-- ACME: `LXA` (and other undocumented opcodes) can't be labels. `!if` can't use a symbol
+- ACME: `LXA`, `TOP` and other undocumented opcode names can't be labels. `!if` can't use a symbol
   defined later in the file.
 
 ## Originality

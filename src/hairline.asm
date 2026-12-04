@@ -942,10 +942,11 @@ irq     pha
 +       clc
         adc #5
         sta $d403
-        lda frame+1             ; gate on after one second
+        lda frame+1             ; gate on once the pen's pixel waits
+        cmp #>GATEON
         bne +
         lda frame
-        cmp #50
+        cmp #<GATEON
         bne +
         lda #$41
         sta $d404
