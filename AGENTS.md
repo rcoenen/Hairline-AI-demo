@@ -52,6 +52,10 @@ Project state, design and measurements are in `HANDOFF.md`; read it first.
 - After editing a file with a shell command, read it again before using the Write tool.
 - `timeout` is `gtimeout` from Homebrew. Foreground `sleep` may be blocked; wait inside a
   Python script or run in the background.
+- To trim a video, cut the existing file (`ffmpeg -ss <t> -i in.mp4 ...`); do not rebuild it.
+  (On 12-04 a trim Rob asked for took 26 minutes that way.) Always pass `-nostdin` to FFmpeg
+  from scripts: without it, FFmpeg run in the background stops waiting for the keyboard. If
+  FFmpeg's own `aac` encoder hangs, use `aac_at` (macOS).
 - ACME: `LXA`, `TOP` and other undocumented opcode names can't be labels. `!if` can't use a symbol
   defined later in the file.
 

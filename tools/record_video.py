@@ -104,12 +104,22 @@ for n in range(1, have[-1] + 1):
         shutil.copy(f'build/vid/{n - 1:05d}.png', f'build/vid/{n:05d}.png')
 
 if disk:
-    start = c0 / 985248                 # the WAV starts at power-on, cycle 0
-    print(f'first frame at cycle {c0} ({start:.3f} s)')
-    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', '50', '-i', 'build/vid/%05d.png',
+    # Start at the first frame that shows the complete start screen: the header, the BYTES FREE
+    # line to its end, and READY. (before it: black, the boot garbage, a half-printed screen).
+    from PIL import Image
+    LB = (115, 133, 255)
+    def complete(n):
+        im = Image.open(f'build/vid/{n:05d}.png').convert('RGB')
+        row = lambda r: [x for x in range(32, 352) if any(im.getpixel((x, 35 + 8 * r + y)) == LB for y in range(8))]
+        return row(1) and row(5) and max(row(3) or [0]) > 300
+    first = next(n for n in range(len(os.listdir('build/vid'))) if complete(n))
+    start = c0 / 985248 + first / 50    # the WAV starts at power-on, cycle 0
+    print(f'first frame at cycle {c0}; the start screen is complete at frame {first}; sound from {start:.3f} s')
+    subprocess.run(['ffmpeg', '-nostdin', '-y', '-loglevel', 'error', '-framerate', '50', '-start_number', str(first),
+                    '-i', 'build/vid/%05d.png',
                     '-ss', f'{start:.3f}', '-i', 'build/vid.wav',
                     '-vf', 'scale=iw*3:ih*3:flags=neighbor', '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
-                    '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '-shortest', 'build/hairline_disk.mp4'], check=True)
+                    '-crf', '18', '-c:a', 'aac_at', '-b:a', '192k', '-shortest', 'build/hairline_disk.mp4'], check=True)
     print('build/hairline_disk.mp4'); sys.exit()
 
 # The sound: the program's frame counter was f0 at the first screenshot. Find the program start in
@@ -123,8 +133,8 @@ sys.path.insert(0, 'tools'); import gen_hairline as g
 gate = (g.INTRO + 25) * 2
 start = onset - (gate - f0) / 50 - 0.05
 print(f'first frame = program frame {f0}; sound starts at {onset:.2f} s in the WAV; cutting at {start:.2f} s')
-subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', '50', '-i', 'build/vid/%05d.png',
+subprocess.run(['ffmpeg', '-nostdin', '-y', '-loglevel', 'error', '-framerate', '50', '-i', 'build/vid/%05d.png',
                 '-ss', f'{max(0, start):.3f}', '-i', 'build/vid.wav',
                 '-vf', 'scale=iw*3:ih*3:flags=neighbor', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18',
-                '-c:a', 'aac', '-b:a', '192k', '-shortest', 'build/hairline.mp4'], check=True)
+                '-c:a', 'aac_at', '-b:a', '192k', '-shortest', 'build/hairline.mp4'], check=True)
 print('build/hairline.mp4')
