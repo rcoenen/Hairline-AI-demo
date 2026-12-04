@@ -309,5 +309,16 @@ experiments. Read-only for this project.
   Lessons: a new stripe costs about 100 cycles, more than a raster line, so wait for "this line
   or later", never one exact line. Write `$d020` only on a change: the 8565 VIC-II that VICE
   emulates leaves a grey dot at every colour write. (The step and the black gap are fixed, see above.)
+- Line through the borders (12-04, Rob: "make the line go through the borders, full width"):
+  when the main line runs from the left edge to the right edge at one height (the horizon, its
+  breath, every caption's lead-in and lead-out, the first frame), the player colours the
+  border on that raster line with a second raster interrupt (`irqb`), writes timed at line
+  starts. It also plots pixel 319, which the line drawer never reaches. Two record bits say when
+  (r1 bit 7 = at HY, bit 6 = at PENY); a per-tick table did not fit in memory. No sprites, so
+  "no sprites" stays true. Checked: 52 screenshots of the display, 0 wrong (one mid-frame
+  capture explained), and raster row 163 lit across all 384 pixels at 30 s.
+- Music (Rob chose it, 12-04): planned, not started. 150 BPM so a caption is 4 bars, chords
+  Am F C G; voice 1 bass (filter still follows the line), voice 2 fast chord arpeggio, voice 3
+  a lead (later drawn by the oscilloscope scene).
 - Git: repository created 12-04 at Rob's request, first commit on `main`. `build/` is
   ignored; run `tools/build_disk.sh` to regenerate everything. No remote.

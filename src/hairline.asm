@@ -12,7 +12,8 @@
 ;   0 cnt       word mode: draw the first cnt points of the word; 0 = stream mode
 ;   1,2 stream  (x2, y) pairs; y = $fe lifts the pen, y = $ff ends
 ;   3,4 c0,c1   cell columns and
-;   5,6 r0,r1   cell rows of everything this tick draws; cleared before the next picture
+;   5,6 r0,r1   cell rows of everything this tick draws; cleared before the next picture.
+;               r1 bit 7: the line runs through the side borders at HY; bit 6: at PENY
 ;   7 caption  bits 7-5: caption 1..7 (0 = none); bits 4-0: height / 2, 31 = full (64)
 !cpu 6510
 !to "build/hairline.prg", cbm
@@ -76,6 +77,9 @@ cidx    = $4a
 cneg    = $4b
 flashi  = $4c           ; 0, or 1 + frames into the flash
 gptr    = $4d           ; 2, next glow colour event
+bbord   = $4f           ; per buffer (2): y of the line through the borders, 0 = none
+nbord   = $51
+bline   = $52           ; raster line for irqb
 
 ; ------------------------------------------------------------------ start
 * = $0801
@@ -101,7 +105,7 @@ prologue
         ldx #$02
 -       sta $00,x
         inx
-        cpx #$50
+        cpx #$58
         bne -
         rts
 
@@ -245,6 +249,18 @@ main    lda swapreq
         sta nrec,y
         dey
         bpl -
+        lda nrec+6              ; line through the borders: r1 bit 7 = at the horizon,
+        ldx #HY                 ; bit 6 = at the pen's height (the first frame)
+        asl
+        bcs +
+        ldx #PENY
+        asl
+        bcs +
+        ldx #0
++       stx nbord
+        lda nrec+6
+        and #$1f
+        sta nrec+6
         ldx back
         ; same picture as this buffer holds already: nothing to draw
         lda nrf
@@ -294,7 +310,27 @@ drawnew
         jsr drawstream
 ++      jsr drawcap
 
-store   ldx back
+store   lda nbord           ; the line reaches the right border: plot pixel 319 too
+        beq +
+        tax
+        lda rowlo,x
+        clc
+        adc #<312
+        sta tmp
+        lda rowhi,x
+        adc #>312
+        clc
+        adc basehi
+        sta tmp+1
+        txa
+        and #7
+        tay
+        lda (tmp),y
+        ora #1
+        sta (tmp),y
++       ldx back
+        lda nbord
+        sta bbord,x
         lda ncnt
         sta bcnt,x
         lda nsplo
@@ -933,6 +969,19 @@ irq     pha
         sta $dd00
         lda #0
         sta swapreq
++       ldx disp                ; the picture on screen runs through the borders: colour
+        lda bbord,x             ; the border on its raster line (irqb, one line early)
+        beq +
+        clc
+        adc #51
+        sta bline
+        sec
+        sbc #1
+        sta $d012
+        lda #<irqb
+        sta $fffe
+        lda #>irqb
+        sta $ffff
 +       ; sound: one value per 25 Hz tick from the tables, held at the last one
         lda frame+1
         lsr
@@ -1022,6 +1071,40 @@ irq     pha
         tax
         pla
 nmi     rti
+
+; The line through the side borders: border colour on raster line bline only, written right
+; at the start of that line and of the next, then back to the main interrupt at line 252.
+irqb    pha
+        txa
+        pha
+        lda #$ff
+        sta $d019
+        lda #15                 ; light grey, white on the first frames (the loader's line)
+        ldx frame+1
+        bne +
+        ldx frame
+        cpx #8
+        bcs +
+        lda #1
++       ldx bline
+-       cpx $d012
+        bne -
+        sta $d020
+        inx
+        lda #0
+-       cpx $d012
+        bne -
+        sta $d020
+        lda #252
+        sta $d012
+        lda #<irq
+        sta $fffe
+        lda #>irq
+        sta $ffff
+        pla
+        tax
+        pla
+        rti
 bankbits !byte 2, 1             ; buffer 0 = bank 1, buffer 1 = bank 2
 ; white, yellow, white, then down the cool path of Veto's Colfade tables to black,
 ; two frames each: 1 7 1 13 3 14 4 6 11 0
