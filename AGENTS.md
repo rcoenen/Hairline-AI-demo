@@ -62,3 +62,5 @@ Project state, design and measurements are in `HANDOFF.md`; read it first.
 - One agreed exception (Rob, 12-04): the disk loader is Sparkle 3 by Sparta/OMG (BSD-3), from
   `~/Dev/C64/Sparkle3`. Its licence must ship with the demo (`licenses/Sparkle-LICENSE.txt`) and
   it is credited as "loader by Sparta". Nothing else from Sparkle is copied into our code.
+- Second exception (Rob, 12-04): the Claude Opus logo (Anthropic's trademark) may appear in the
+  credits. Rob decided this; use only the file he provides, converted, not a redrawn copy.

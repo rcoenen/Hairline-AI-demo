@@ -75,6 +75,8 @@ G = {
     '9': [(0, .15), (.55, 1.6), (.35, 1.8), (.1, 1.6), (.08, 1.1), (.3, .95), (.55, 1.2), (.6, 1.7),
           (.55, .6), (.45, 0), (.7, .15)],
     '.': [(0, .15), (.3, .15)],
+    ',': [(0, .15), (.3, .15)],
+    "'": [(0, .15), (.25, .15)],
 }
 # Second drafts (12-04): o exits along the top so it can't read as a; x is a real cross;
 # digits are taller, join at the baseline where they can, and get extra space.
@@ -106,6 +108,7 @@ G.update({
 MARKS = {                       # taps after the words: a dot is one point, a bar two
     'i': [[(.3, 1.6)]], 'j': [[(.28, 1.55)]], 't': [[(.05, 1.1), (.5, 1.1)]],
     'x': [[(.1, .05), (.66, .92)]], '.': [[(.15, .02)]], '5': [[(.55, 1.72), (1.05, 1.72)]],
+    ',': [[(.2, .08), (.08, -.32)]], "'": [[(.22, 1.85), (.12, 1.45)]],
 }
 SPACE = 0.55
 TRACK = 0.12                    # extra baseline between letters

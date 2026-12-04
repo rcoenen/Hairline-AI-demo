@@ -23,13 +23,13 @@ start = next(i for i, v in enumerate(env) if v > 300) / 100          # drone att
 prog0 = start - (g.INTRO + 25) * 2 / 50 - 0.05                       # program start, roughly
 print(f'audio {len(a) / sr:.1f} s, peak {int(np.abs(a).max())} of 32767, sound starts {start:.2f} s')
 
-def pitch(t0, t1, lo=35, hi=200):
+def pitch(t0, t1, lo=35, hi=140):      # the bass range, below the arpeggio
     s = a[int(t0 * sr):int(t1 * sr)] * np.hanning(int(t1 * sr) - int(t0 * sr))
     f = np.abs(np.fft.rfft(s, 1 << 16)); fr = np.fft.rfftfreq(1 << 16, 1 / sr)
     m = (fr > lo) & (fr < hi); i = np.argmax(f * m); return fr[i]
 
 name = lambda hz: ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][round(12 * math.log2(hz / 440) + 69) % 12]
-bars = (['Am', 'F', 'C', 'G'] * 3 + ['Am', 'F'] + ['C', 'G', 'Am'] + ['F', 'G', 'Am', 'Am'])
+bars = ['Am', 'F', 'C', 'G'] * 6 + ['F', 'G', 'E', 'Am', 'A1']
 ok = 0
 for b, ch in enumerate(bars):
     t = prog0 + (g.CAP_START + 40 * b) * 2 / 50

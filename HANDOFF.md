@@ -342,5 +342,25 @@ experiments. Read-only for this project.
   finds the right bass note in all 21 bars, peak about 1/3 of full scale, silence after the mute.
   The music data read from the running disk matches the build. Arpeggio and lead are not
   measured. Nobody but Rob can judge whether it sounds good.
+- New ending (12-04, Rob: "the music should end properly; text: written, coded, designed and
+  music composed by Claude Opus 5.5, that's right, purely written by AI, thanks for watching").
+  Captions after "no font. no sprites.": "written, coded," / "designed and scored" / "by" /
+  (3 bars of flat horizon: the slot for the Claude Opus logo) / "that's right." / "purely written
+  by ai" / "thanks for watching". The font gained a comma and an apostrophe (taps). Music ends
+  on F G E Am with the lead climbing to a high A, then a low A; long releases let it ring while
+  the line shrinks, and a noise splash on voice 3 hits at the colour flash; volume 0 at `MUTE`.
+  The demo is 61.8 s, about 82 s from power-on with the disk load.
+  Memory for this: records are 5 bytes (box number into a 4-page box table at $f000, 125 boxes);
+  the caption number has 4 bits (r0 bit 5 holds bit 3, so caption 8 at height 0 has caption
+  byte 0: the generator tests `capk`, never the byte); the filter table moved to $e800, the music
+  player to $f400 (under the KERNAL); the frame data regions now include $3300-$3fff.
+  Checked: 62 of 63 screenshots exact, the other one fixed (it was that caption-8 bug, one
+  pixel); bass right in all 29 bars (`tools/music_check.py`, now limited to the bass range);
+  disk boots from stripes to reset. `tools/shots.py` now matches by expected time: long
+  identical stretches (the logo slot) made the old matcher lose track.
+- Logo (Rob, 12-04): use the Claude Opus logo, vertical: orange star on top, big, "Claude",
+  "opus 5.5" below, little empty space. Rob says logos are fine in C64 demos; it is Anthropic's
+  trademark and Rob's decision. Waiting for the file at `assets/claude-opus-logo.png`; images
+  pasted into the chat are not files the tools can read.
 - Git: repository created 12-04 at Rob's request, first commit on `main`. `build/` is
   ignored; run `tools/build_disk.sh` to regenerate everything. No remote.

@@ -164,9 +164,13 @@ BREATH_LEN = 50
 CAPTIONS = [  # text, ticks to grow, hold, sink, rest flat
     ('this is one line', 40, 60, 36, 24), ('it never lifts.', 40, 60, 36, 24),
     ('no font. no sprites.', 40, 60, 36, 24),
-    ('written by', 24, 28, 20, 8), ('claude opus 5.5', 30, 52, 26, 12),   # 2 and 3 bars
+    ('written, coded,', 24, 34, 16, 6), ('designed and scored', 24, 34, 16, 6),   # 2 bars each
+    ('by', 12, 14, 10, 4),                                                         # 1 bar
+    ('', 30, 60, 20, 10),             # 3 bars, flat horizon: the Claude Opus logo (when the file is in)
+    ("that's right.", 24, 34, 16, 6), ('purely written by ai', 24, 34, 16, 6),
     ('thanks for watching', 40, 60, 36, 24),
 ]
+assert len(CAPTIONS) <= 15
 CAP_START = BREATH_END
 CAP_AT = [CAP_START]
 for _, g, h, k, r in CAPTIONS: CAP_AT.append(CAP_AT[-1] + g + h + k + r)
@@ -250,6 +254,8 @@ for (dxp, dyp), appear, fall in DOTS:
 # caption strokes: flat lead-in from the left edge, the words on the horizon, lead-out
 caps = []
 for text, *_ in CAPTIONS:
+    if not text:
+        caps.append(None); continue
     unit = 18.0
     while True:
         pts, marks, w = script_font.to_screen(text, unit, 0, HY)
@@ -282,6 +288,7 @@ def cap_state(T):
     """(caption index, level 0..64, tick within caption) or None."""
     if T < CAP_START or T >= END_START: return None
     k = max(i for i in range(len(CAPTIONS)) if CAP_AT[i] <= T)
+    if not CAPTIONS[k][0]: return None                  # a blank slot: the flat horizon
     t = T - CAP_AT[k]; _, G_, H_, S_, _r = CAPTIONS[k]
     if t < G_: lv = smooth((t + 1) / G_)
     elif t < G_ + H_: lv = 1.0
@@ -295,6 +302,7 @@ def line_at(T):
     if T < HOLD_END: return TQ
     if T < PULL_END: return q(pull((T - HOLD_END) / (PULL_END - HOLD_END - 1)))
     if T < BREATH_END: return q(breath(((T - PULL_END) % BREATH_LEN) / BREATH_LEN))
+    if T < END_START and not cap_state(T): return q(HORIZON)    # blank caption slot
     return None
 
 
@@ -340,7 +348,7 @@ def add_stream(body):
 for T in range(TICKS):
     dots = [[(x2, ys[T])] for x2, ys in dot_y if ys[T] is not None]
     st = cap_state(T)
-    capbyte, pts, line = 0, [], []
+    capbyte, pts, line, capk = 0, [], [], None
     if T < INTRO:                     # the loader's line shrinking into the first pixel
         cnt = 0
         e = smooth((T + 1) / INTRO); px = TQ[0][0] * 2
@@ -373,7 +381,7 @@ for T in range(TICKS):
         elif st:
             k, lv, _ = st
             l5 = 31 if lv == 64 else min(30, lv // 2)       # height in 32 steps; 31 = full
-            capbyte = ((k + 1) << 5) | l5
+            capbyte = (((k + 1) & 7) << 5) | l5; capk = k
             pts = cap_points(caps[k], 64 if l5 == 31 else 2 * l5)
             marks = cap_marks(T)
         else:
@@ -393,18 +401,18 @@ for T in range(TICKS):
     redraw = False
     # The line through the side borders: when the main line runs from the left edge to the
     # right edge at one height, the player colours the border on that raster line.
-    main = cap_points(caps[(capbyte >> 5) - 1], 64 if (capbyte & 31) == 31 else 2 * (capbyte & 31)) \
-        if capbyte else (line if cnt == 0 else [])
+    main = cap_points(caps[capk], 64 if (capbyte & 31) == 31 else 2 * (capbyte & 31)) \
+        if capk is not None else (line if cnt == 0 else [])   # (capbyte can be 0 for caption 8)
     bord = 0
     if main and main[0][0] == 0 and main[-1][0] == 159 and main[0][1] == main[-1][1]:
         bord = main[0][1]
     if T == 0: bord = TQ[0][1]           # the loader's line, still running through the borders
-    if cnt == 0 and not capbyte and not bord:   # rough cycle costs of the two ways to erase
+    if cnt == 0 and capk is None and not bord:   # rough cycle costs of the two ways to erase
         cells = (c1 - c0 + 1) * (r1 - r0 + 1)
         pix = sum(max(abs(b[0] - a[0]) * 2, abs(b[1] - a[1])) + 1 for a, b in zip(line, line[1:]))
         redraw = pix * 32 + max(0, len(line) - 1) * 160 + len(marks) * 120 < cells * 72
     if bord: c1 = 39                 # the last pixel (x 319), plotted by the player
-    rec.append(dict(cnt=cnt, sid=sid, box=(c0, c1, r0, r1), cap=capbyte, redraw=redraw, bord=bord))
+    rec.append(dict(cnt=cnt, sid=sid, box=(c0, c1, r0, r1), cap=capbyte, capk=capk, redraw=redraw, bord=bord))
 
 for st in streams:
     pairs = list(zip(st[0::2], st[1::2]))
@@ -435,7 +443,8 @@ for i in range(SND):
         u = ((T - PULL_END) % BREATH_LEN) / BREATH_LEN
         c = 0x14 + 0x1c * math.sin(math.pi * u) ** 2
     elif T < END_START:               # brighter as the letters stand up
-        c = 0x14 + 0x30 * cap_state(int(T))[1] / 64
+        cs = cap_state(int(T))
+        c = 0x14 + 0x30 * (cs[1] if cs else 0) / 64
     else:                             # closing as the line shrinks
         c = lerp(0x14, 0x06, smooth((T - END_START) / CONTRACT))
     cut.append(max(0, min(255, int(round(c)))))
@@ -448,14 +457,17 @@ def page_up(a): return (a + 255) & ~255
 
 
 REC = 0x1400
-assert REC + 8 * TICKS <= 0x4000, hex(REC + 8 * TICKS)
+assert REC + 5 * TICKS <= 0x4000, hex(REC + 5 * TICKS)
 TX_A, TY_A, SQLO, SQHI = 0x4400, 0x4500, 0x4600, 0x4700   # above screen 0
 CAPP = 0x4800                          # two pages per caption (x, y)
 CYL = CAPP + 0x200 * len(caps)         # computed caption heights
 CAPT = CYL + 0x100                     # small caption tables (page and length per caption)
-CUT_A = 0xc000                         # filter cutoff, one byte per tick
-REGIONS = [(CAPT + 0x10, 0x6000), (0x8400, 0xa000), (page_up(CUT_A + SND), 0xcf00)]
+CUT_A = 0xe800                         # filter cutoff, one byte per tick (under the KERNAL)
+assert CUT_A + SND <= 0xf000, hex(CUT_A + SND)
+REGIONS = [(page_up(REC + 5 * TICKS), 0x4000), (CAPT + 0x20, 0x6000), (0x8400, 0xa000), (0xc000, 0xcf00)]
 MUSIC_A = 0xe000                       # RAM under the KERNAL (off while the demo runs): music
+BOXT = 0xf000                          # box table, 4 pages
+MUSICCODE = 0xf400                     # the music player (src/hairline.asm puts it here)
 saddr, ri, pc = [], 0, REGIONS[0][0]
 for st in streams:
     while pc + len(st) > REGIONS[ri][1]:
@@ -498,12 +510,21 @@ INSTR = [  # wave (no gate), attack/decay, sustain/release
     (0x40, 0x08, 0x65),   # 2 arpeggio: pulse, quick decay to a middle sustain
     (0x10, 0x0a, 0xc8),   # 3 lead: triangle
 ]
+INSTR += [
+    (0x40, 0x05, 0x9a),   # 4 bass, long release (the ending rings out)
+    (0x40, 0x08, 0x6a),   # 5 arpeggio, long release
+    (0x10, 0x0a, 0xca),   # 6 lead, long release
+    (0x80, 0x09, 0x00),   # 7 splash: noise, quick decay
+]
 MINOR, MAJOR = 1, 2
-CHORD = {'Am': (45, 57, MINOR), 'F': (41, 53, MAJOR), 'C': (48, 60, MAJOR), 'G': (43, 55, MAJOR)}
+CHORD = {'Am': (45, 57, MINOR), 'F': (41, 53, MAJOR), 'C': (48, 60, MAJOR), 'G': (43, 55, MAJOR),
+         'E': (40, 52, MAJOR), 'A1': (33, 57, MINOR)}
 LEAD = {   # per bar: (beats, MIDI note)
     'Am': [(1, 76), (1, 74), (2, 72)], 'F': [(3, 69), (1, 72)], 'C': [(1, 67), (1, 64), (2, 67)],
     'G': [(3, 74), (1, 71)], 'G2': [(2, 74), (2, 76)],
-    'tF': [(2, 72), (2, 69)], 'tG': [(2, 71), (2, 74)], 'tAm': [(4, 76)], 'tAm2': [(4, 69)],
+    # the ending: rising to a high A over F G E Am, the A held until the release
+    'tF': [(1, 72), (1, 74), (2, 76)], 'tG': [(1, 74), (1, 76), (2, 79)], 'tE': [(2, 80), (2, 76)],
+    'tAm': [(4, 81)],
 }
 
 
@@ -515,30 +536,38 @@ def music_events():
     at((INTRO + 25) * 2, 0, 2, 0); at((INTRO + 25) * 2, 0, 0, 45 - 24)
     at(PULL_END * 2, 1, 2, 2); at(PULL_END * 2, 1, 3, MINOR); at(PULL_END * 2, 1, 0, 57 - 24)
     # the song: one bar per 40 ticks from the first caption
-    bars = (['Am', 'F', 'C', 'G'] * 3 + ['Am', 'F'] + ['C', 'G', 'Am'] + ['F', 'G', 'Am', 'Am'])
-    lead_from = {4: 'cap2', 8: 'cap3', 17: 'thanks'}
+    bars = ['Am', 'F', 'C', 'G'] * 6 + ['F', 'G', 'E', 'Am', 'A1']
+    lead = {b: n for b, n in enumerate(['Am', 'F', 'C', 'G'] * 6) if 4 <= b < 12 or 20 <= b < 24}
+    lead[11] = 'G2'
+    lead.update({24: 'tF', 25: 'tG', 26: 'tE', 27: 'tAm'})
     at(CAP_START * 2, 0, 2, 1); at(CAP_START * 2, 2, 2, 3)
     for b, name in enumerate(bars):
         f0 = (CAP_START + 40 * b) * 2
         if f0 >= gate_off_all: break
         bass, arp, kind = CHORD[name]
-        for i, off in enumerate([0, None, 0, 12, None, 0, 7, None]):     # eighths
-            if off is not None and f0 + 10 * i < gate_off_all:
-                at(f0 + 10 * i, 0, 0, bass + off - 24); at(f0 + 10 * i + 8, 0, 1, 0)
+        if name == 'A1':                                  # the last chord: one long low A
+            at(f0, 0, 0, bass - 24)
+        else:
+            for i, off in enumerate([0, None, 0, 12, None, 0, 7, None]):     # eighths
+                if off is not None and f0 + 10 * i < gate_off_all:
+                    at(f0 + 10 * i, 0, 0, bass + off - 24); at(f0 + 10 * i + 8, 0, 1, 0)
         at(f0, 1, 3, kind); at(f0, 1, 0, arp - 24)
-        if 4 <= b < 12 or b >= 17:
-            if b >= 17: key = ['tF', 'tG', 'tAm', 'tAm2'][b - 17]
-            elif b == 11: key = 'G2'
-            else: key = name
+        if b in lead:
             t = f0
-            for beats, note in LEAD[key]:
+            for beats, note in LEAD[lead[b]]:
                 if t < gate_off_all:
-                    at(t, 2, 0, note - 24); at(t + beats * BEAT - 3, 2, 1, 0)
+                    at(t, 2, 0, note - 24)
+                    if lead[b] != 'tAm': at(t + beats * BEAT - 3, 2, 1, 0)   # the last A rings on
                 t += beats * BEAT
+    # just before the release: long releases, so everything rings out while the line shrinks
+    for v, ins in ((0, 4), (1, 5), (2, 6)): at(gate_off_all - 1, v, 2, ins)
+    # the flash: a noise splash on voice 3
+    flash = (END_START + CONTRACT + 21) * 2
+    at(flash, 2, 2, 7); at(flash, 2, 0, 84 - 24)
     ev.sort(key=lambda e: (e[0], e[1] >> 2 != 2))   # instrument changes first in a frame
     out = []
     for f, c, a in ev:
-        assert f <= gate_off_all, f
+        assert f <= gate_off_all or f == (END_START + CONTRACT + 21) * 2, f
         out += [f & 255, f >> 8, c, a]
     return out + [255, 255, 0, 0]
 
@@ -563,7 +592,7 @@ def emit(path):
          f'CUT = ${CUT_A:04x}', f'TX = ${TX_A:04x}', f'TY = ${TY_A:04x}',
          f'SQLO = ${SQLO:04x}', f'SQHI = ${SQHI:04x}', f'CYL = ${CYL:04x}', f'HY = {HY}',
          f'LASTT = {TICKS - 1}', f'SNDLAST = {SND - 1}',
-         f'GATEOFF = {(END_START + CONTRACT) * 2}', f'MUTE = {(END_START + CONTRACT) * 2 + 60}',
+         f'GATEOFF = {(END_START + CONTRACT) * 2}', f'MUTE = {(END_START + CONTRACT + 21) * 2 + 45}',
          f'FLASH = {(END_START + CONTRACT + 21) * 2}',
          f'RESETF = {(END_START + CONTRACT + 21) * 2 + 19 + 50}', f'GLOWEV = ${glow_at:04x}',
          f'PENY = {TQ[0][1]}', '']
@@ -571,22 +600,33 @@ def emit(path):
         L.append(f'* = ${addr:04x}')
         for i in range(0, len(data), 16):
             L.append('        !byte ' + ','.join(str(v) for v in data[i:i + 16]))
-    recs = []
+    recs, boxes = [], {}
     for r in rec:
         a = saddr[r['sid']] if r['sid'] is not None else 0
         c0, c1, r0, r1 = r['box']
         bb = 0x80 if r['bord'] == HY else 0x40 if r['bord'] else 0    # line through the borders
-        recs += [r['cnt'], a & 255, a >> 8, c0, c1, r0 | (0x80 if r['redraw'] else 0), r1 | bb, r['cap']]
+        hi = 0x20 if r['capk'] is not None and (r['capk'] + 1) & 8 else 0   # caption number bit 3
+        key = (c0, c1, r0 | (0x80 if r['redraw'] else 0) | hi, r1 | bb)
+        boxes.setdefault(key, len(boxes))
+        recs += [r['cnt'], a & 255, a >> 8, boxes[key], r['cap']]
+    assert len(boxes) <= 256, len(boxes)
     block(REC, recs)
+    bt = sorted(boxes, key=boxes.get)
+    L.append(f'BXC0 = ${BOXT:04x}'); L.append(f'BXC1 = ${BOXT + 0x100:04x}')
+    L.append(f'BXR0 = ${BOXT + 0x200:04x}'); L.append(f'BXR1 = ${BOXT + 0x300:04x}')
+    for i in range(4): block(BOXT + 0x100 * i, [b[i] for b in bt])
+    print(f'{len(boxes)} boxes')
     block(CUT_A, cut)
     block(TX_A, [x for x, _ in TQ] + [0])
     block(TY_A, [y for _, y in TQ] + [0])
     block(SQLO, [(n * n // 4) & 255 for n in range(256)])
     block(SQHI, [(n * n // 4) >> 8 for n in range(256)])
+    assert 2 * (len(caps) + 1) <= 0x20, 'caption tables overflow'
     L.append(f'* = ${CAPT:04x}')
     L.append('capxh   !byte 0' + ''.join(f', ${(CAPP >> 8) + 2 * k:02x}' for k in range(len(caps))))
-    L.append('capn    !byte 0' + ''.join(f', {len(c["x"])}' for c in caps))
+    L.append('capn    !byte 0' + ''.join(f', {len(c["x"]) if c else 0}' for c in caps))
     for k, c in enumerate(caps):
+        if not c: continue
         block(CAPP + 0x200 * k, c['x'])
         block(CAPP + 0x200 * k + 0x100, c['y'])
     for a, st in zip(saddr, streams):
@@ -594,11 +634,14 @@ def emit(path):
     block(glow_at, glow)
     mev = music_events(); nlo, nhi = note_table()
     L.append(f'NOTELO = ${MUSIC_A:04x}'); L.append(f'NOTEHI = ${MUSIC_A + 96:04x}')
-    L.append(f'INSTWV = ${MUSIC_A + 192:04x}'); L.append(f'INSTAD = ${MUSIC_A + 196:04x}')
-    L.append(f'INSTSR = ${MUSIC_A + 200:04x}'); L.append(f'MUSICEV = ${MUSIC_A + 256:04x}')
-    block(MUSIC_A, nlo + nhi + [i[0] for i in INSTR] + [i[1] for i in INSTR] + [i[2] for i in INSTR])
+    L.append(f'INSTWV = ${MUSIC_A + 192:04x}'); L.append(f'INSTAD = ${MUSIC_A + 200:04x}')
+    L.append(f'INSTSR = ${MUSIC_A + 208:04x}'); L.append(f'MUSICEV = ${MUSIC_A + 256:04x}')
+    assert len(INSTR) <= 8
+    pad = lambda v: v + [0] * (8 - len(v))
+    block(MUSIC_A, nlo + nhi + pad([i[0] for i in INSTR]) + pad([i[1] for i in INSTR]) + pad([i[2] for i in INSTR]))
     block(MUSIC_A + 256, mev)
-    assert MUSIC_A + 256 + len(mev) < 0xfff0
+    assert MUSIC_A + 256 + len(mev) <= CUT_A, hex(MUSIC_A + 256 + len(mev))
+    L.append(f'MUSICCODE = ${MUSICCODE:04x}')
     print(f'music: {len(mev) // 4} events, ends at ${MUSIC_A + 256 + len(mev):04x}')
     print(f'glow: {len(glow) // 3} colour changes at ${glow_at:04x}')
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -641,9 +684,9 @@ def runs_of(T):
                 if y == 0xff: break
             else:
                 cur.append((x, y))
-        if r['cap']:
+        if r['capk'] is not None:
             l5 = r['cap'] & 31
-            runs.append(cap_points(caps[(r['cap'] >> 5) - 1], 64 if l5 == 31 else 2 * l5))
+            runs.append(cap_points(caps[r['capk']], 64 if l5 == 31 else 2 * l5))
     return runs
 
 
@@ -674,6 +717,6 @@ if __name__ == '__main__':
     open('build/pen.asm', 'w').write(f'; generated by tools/gen_hairline.py\nPENY = {TQ[0][1]}\n')
     npts = [len(s) // 2 for s in streams]
     print(f'{TICKS} ticks ({TICKS / 25:.1f} s), {len(streams)} streams, {used} bytes, end ${pc:04x}, '
-          f'captions {[ (c["text"], c["unit"], len(c["x"])) for c in caps]}, records end ${REC + 8 * TICKS:04x}')
+          f'captions {[ (c["text"], c["unit"], len(c["x"])) for c in caps if c]}, records end ${REC + 5 * TICKS:04x}')
     if '--preview' in sys.argv:
         preview(); print('build/sheet.png, build/word.png, build/frames/')

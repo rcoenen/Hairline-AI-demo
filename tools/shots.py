@@ -49,7 +49,8 @@ for n, (t, fn) in enumerate(zip(times, files)):
     got = ink(im)
     if len(got) > 30000:              # the BASIC screen before the program runs
         print(f'{t:6.2f}s  (not started)'); continue
-    best = min(range(max(0, prev - 2), min(NFRAMES, prev + 80)), key=lambda T: len(got ^ ref_ink(T)))
+    te = int((t - 3.36) * 25)          # the program starts about 3.36 s after power-on
+    best = min(range(max(0, te - 40), min(NFRAMES, te + 15)), key=lambda T: len(got ^ ref_ink(T)))
     wrong = len(got ^ ref_ink(best))
     prev = best if got else prev
     print(f'{t:6.2f}s  preview {best / 25:5.2f}s (T={best:3d})  wrong pixels {wrong}  ink {len(got)}')

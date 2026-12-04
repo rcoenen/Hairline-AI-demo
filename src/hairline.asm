@@ -14,7 +14,10 @@
 ;   3,4 c0,c1   cell columns and
 ;   5,6 r0,r1   cell rows of everything this tick draws; cleared before the next picture.
 ;               r1 bit 7: the line runs through the side borders at HY; bit 6: at PENY
-;   7 caption  bits 7-5: caption 1..7 (0 = none); bits 4-0: height / 2, 31 = full (64)
+;   (on disk the record is 5 bytes: count, stream, box number into BXC0/BXC1/BXR0/BXR1,
+;   caption; the player expands it to these 8)
+;   7 caption  bits 7-5: caption number bits 0-2 (0 = none; bit 3 is r0 bit 5);
+;              bits 4-0: height / 2, 31 = full (64)
 !cpu 6510
 !to "build/hairline.prg", cbm
 
@@ -252,11 +255,29 @@ main    lda swapreq
         sta basehi
         jsr gettime
         jsr glow
-        ldy #7
--       lda (rp),y
-        sta nrec,y
-        dey
-        bpl -
+        ldy #0                  ; the 5-byte record: count, stream, box number, caption
+        lda (rp),y
+        sta nrec
+        iny
+        lda (rp),y
+        sta nsplo
+        iny
+        lda (rp),y
+        sta nsphi
+        iny
+        lda (rp),y
+        tax
+        iny
+        lda (rp),y
+        sta nrf
+        lda BXC0,x              ; the box, from the shared box table
+        sta nrec+3
+        lda BXC1,x
+        sta nrec+4
+        lda BXR0,x
+        sta nrec+5
+        lda BXR1,x
+        sta nrec+6
         lda nrec+6              ; line through the borders: r1 bit 7 = at the horizon,
         ldx #HY                 ; bit 6 = at the pen's height (the first frame)
         asl
@@ -408,7 +429,7 @@ glow    ldy #0
 gldone  rts
 
 ; ------------------------------------------------------------------ time
-; tick = frame / 2, held at LASTT; rp = REC + tick * 8
+; tick = frame / 2, held at LASTT; rp = REC + tick * 5
 gettime lda frame+1
         sta t0
         lda frame
@@ -438,7 +459,7 @@ gettime lda frame+1
         sta tl
         lda #>LASTT
         sta th
-++      lda tl
+++      lda tl                  ; rp = REC + tick * 5
         sta rp
         lda th
         sta rp+1
@@ -446,8 +467,13 @@ gettime lda frame+1
         rol rp+1
         asl rp
         rol rp+1
-        asl rp
-        rol rp+1
+        lda rp
+        clc
+        adc tl
+        sta rp
+        lda rp+1
+        adc th
+        sta rp+1
         lda rp
         clc
         adc #<REC
@@ -468,7 +494,7 @@ clearbox
         adc #1
         sta ncells
         lda br0,x
-        and #$7f
+        and #$1f
         sta row
         lda bc0,x               ; column offset = c0 * 8
         sta t0
@@ -592,15 +618,21 @@ dploop  ldy i0
 
 ; drawcap: the caption standing on the horizon at height ml/64. Each point's y is
 ; HY -/+ (|y - HY| * ml) >> 6, the product by quarter squares: ab = (a+b)^2/4 - (a-b)^2/4.
-drawcap lda nrf
+drawcap lda nrec+5              ; caption number: bits 7-5 of the caption byte, and r0
+        and #$20                ; bit 5 for 8 and up
+        lsr
+        lsr
+        sta cidx
+        lda nrf
         lsr
         lsr
         lsr
         lsr
         lsr
+        ora cidx
         bne +
         rts
-+       tax                     ; caption 1..7
++       tax                     ; caption 1..15
         lda #0
         sta ppx
         sta ppy
@@ -1077,6 +1109,50 @@ irq     pha
         pla
 nmi     rti
 
+; at the start of that line and of the next, then back to the main interrupt at line 252.
+irqb    pha
+        txa
+        pha
+        lda #$ff
+        sta $d019
+        lda #15                 ; light grey, white on the first frames (the loader's line)
+        ldx frame+1
+        bne +
+        ldx frame
+        cpx #8
+        bcs +
+        lda #1
++       ldx bline
+-       cpx $d012
+        bne -
+        sta $d020
+        ldx #10                 ; black 57 cycles after the white: just before the next line's
+-       dex                     ; border, whatever the jitter of the first write
+        bne -
+        lda #0
+        sta $d020
+        lda #252
+        sta $d012
+        lda #<irq
+        sta $fffe
+        lda #>irq
+        sta $ffff
+        pla
+        tax
+        pla
+        rti
+bankbits !byte 2, 1             ; buffer 0 = bank 1, buffer 1 = bank 2
+; white, yellow, white, then down the cool path of Veto's Colfade tables to black,
+; two frames each: 1 7 1 13 3 14 4 6 11 0
+flashtab !byte 1,1,7,7,1,1,13,13,3,3,14,14,4,4,6,6,11,11,0
+flashend
+
+codeend
+
+
+!source "build/hairline_data.asm"
+
+* = MUSICCODE                   ; in the RAM under the KERNAL, after the music data
 ; ------------------------------------------------------------------ music
 ; Events due this frame (MUSICEV, from tools/gen_hairline.py), then every voice's frequency:
 ; its note plus, for an arpeggio, 0/3/7 or 0/4/7 semitones in turn, one per frame.
@@ -1185,44 +1261,6 @@ voff     !byte 0, 7, 14
 chordofs !byte 0, 0, 0, 0,  0, 3, 7, 0,  0, 4, 7, 0
 
 ; The line through the side borders: border colour on raster line bline only, written right
-; at the start of that line and of the next, then back to the main interrupt at line 252.
-irqb    pha
-        txa
-        pha
-        lda #$ff
-        sta $d019
-        lda #15                 ; light grey, white on the first frames (the loader's line)
-        ldx frame+1
-        bne +
-        ldx frame
-        cpx #8
-        bcs +
-        lda #1
-+       ldx bline
--       cpx $d012
-        bne -
-        sta $d020
-        ldx #10                 ; black 57 cycles after the white: just before the next line's
--       dex                     ; border, whatever the jitter of the first write
-        bne -
-        lda #0
-        sta $d020
-        lda #252
-        sta $d012
-        lda #<irq
-        sta $fffe
-        lda #>irq
-        sta $ffff
-        pla
-        tax
-        pla
-        rti
-bankbits !byte 2, 1             ; buffer 0 = bank 1, buffer 1 = bank 2
-; white, yellow, white, then down the cool path of Veto's Colfade tables to black,
-; two frames each: 1 7 1 13 3 14 4 6 11 0
-flashtab !byte 1,1,7,7,1,1,13,13,3,3,14,14,4,4,6,6,11,11,0
-flashend
-
-codeend
-!source "build/hairline_data.asm"
+musicend
 !if codeend > REC { !error "code runs into the records at ", REC }
+!if musicend > $fff0 { !error "music code runs into the vectors" }
