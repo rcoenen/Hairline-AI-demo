@@ -164,7 +164,7 @@ BREATH_LEN = 50
 CAPTIONS = [  # text, ticks to grow, hold, sink, rest flat
     ('this is one line', 40, 60, 36, 24), ('it never lifts.', 40, 60, 36, 24),
     ('no font. no sprites.', 40, 60, 36, 24),
-    ('written by', 30, 36, 26, 10), ('claude opus 5.5', 30, 56, 26, 16),
+    ('written by', 24, 28, 20, 8), ('claude opus 5.5', 30, 52, 26, 12),   # 2 and 3 bars
     ('thanks for watching', 40, 60, 36, 24),
 ]
 CAP_START = BREATH_END
@@ -455,6 +455,7 @@ CYL = CAPP + 0x200 * len(caps)         # computed caption heights
 CAPT = CYL + 0x100                     # small caption tables (page and length per caption)
 CUT_A = 0xc000                         # filter cutoff, one byte per tick
 REGIONS = [(CAPT + 0x10, 0x6000), (0x8400, 0xa000), (page_up(CUT_A + SND), 0xcf00)]
+MUSIC_A = 0xe000                       # RAM under the KERNAL (off while the demo runs): music
 saddr, ri, pc = [], 0, REGIONS[0][0]
 for st in streams:
     while pc + len(st) > REGIONS[ri][1]:
@@ -486,6 +487,70 @@ def glow_events():
     return out + [255]
 
 
+# ------------------------------------------------------------------ music
+# 150 BPM: a beat is 20 frames, a bar 80 frames = 40 ticks, so a caption (160 ticks) is 4 bars.
+# Events: frame (2 bytes), command (voice in bits 0-1, kind in bits 2-4), argument.
+# Kinds: 0 note on (argument: note, MIDI - 24), 1 gate off, 2 instrument, 3 chord (0, minor, major).
+BEAT, BAR = 20, 80
+INSTR = [  # wave (no gate), attack/decay, sustain/release
+    (0x40, 0xa0, 0xf9),   # 0 drone: pulse, slow attack, long release
+    (0x40, 0x05, 0x96),   # 1 bass: plucked pulse
+    (0x40, 0x08, 0x65),   # 2 arpeggio: pulse, quick decay to a middle sustain
+    (0x10, 0x0a, 0xc8),   # 3 lead: triangle
+]
+MINOR, MAJOR = 1, 2
+CHORD = {'Am': (45, 57, MINOR), 'F': (41, 53, MAJOR), 'C': (48, 60, MAJOR), 'G': (43, 55, MAJOR)}
+LEAD = {   # per bar: (beats, MIDI note)
+    'Am': [(1, 76), (1, 74), (2, 72)], 'F': [(3, 69), (1, 72)], 'C': [(1, 67), (1, 64), (2, 67)],
+    'G': [(3, 74), (1, 71)], 'G2': [(2, 74), (2, 76)],
+    'tF': [(2, 72), (2, 69)], 'tG': [(2, 71), (2, 74)], 'tAm': [(4, 76)], 'tAm2': [(4, 69)],
+}
+
+
+def music_events():
+    ev = []
+    def at(frame, voice, kind, arg): ev.append((int(frame), voice | (kind << 2), arg))
+    gate_off_all = (END_START + CONTRACT) * 2
+    # before the song: the drone under the writing, the arpeggio once the line is a horizon
+    at((INTRO + 25) * 2, 0, 2, 0); at((INTRO + 25) * 2, 0, 0, 45 - 24)
+    at(PULL_END * 2, 1, 2, 2); at(PULL_END * 2, 1, 3, MINOR); at(PULL_END * 2, 1, 0, 57 - 24)
+    # the song: one bar per 40 ticks from the first caption
+    bars = (['Am', 'F', 'C', 'G'] * 3 + ['Am', 'F'] + ['C', 'G', 'Am'] + ['F', 'G', 'Am', 'Am'])
+    lead_from = {4: 'cap2', 8: 'cap3', 17: 'thanks'}
+    at(CAP_START * 2, 0, 2, 1); at(CAP_START * 2, 2, 2, 3)
+    for b, name in enumerate(bars):
+        f0 = (CAP_START + 40 * b) * 2
+        if f0 >= gate_off_all: break
+        bass, arp, kind = CHORD[name]
+        for i, off in enumerate([0, None, 0, 12, None, 0, 7, None]):     # eighths
+            if off is not None and f0 + 10 * i < gate_off_all:
+                at(f0 + 10 * i, 0, 0, bass + off - 24); at(f0 + 10 * i + 8, 0, 1, 0)
+        at(f0, 1, 3, kind); at(f0, 1, 0, arp - 24)
+        if 4 <= b < 12 or b >= 17:
+            if b >= 17: key = ['tF', 'tG', 'tAm', 'tAm2'][b - 17]
+            elif b == 11: key = 'G2'
+            else: key = name
+            t = f0
+            for beats, note in LEAD[key]:
+                if t < gate_off_all:
+                    at(t, 2, 0, note - 24); at(t + beats * BEAT - 3, 2, 1, 0)
+                t += beats * BEAT
+    ev.sort(key=lambda e: (e[0], e[1] >> 2 != 2))   # instrument changes first in a frame
+    out = []
+    for f, c, a in ev:
+        assert f <= gate_off_all, f
+        out += [f & 255, f >> 8, c, a]
+    return out + [255, 255, 0, 0]
+
+
+def note_table():
+    lo, hi = [], []
+    for n in range(96):
+        v = int(round(440 * 2 ** ((n + 24 - 69) / 12) * 16777216 / 985248))
+        v = min(v, 65535); lo.append(v & 255); hi.append(v >> 8)
+    return lo, hi
+
+
 def emit(path):
     global pc, ri
     assert (51 + HY) & 7 != 3 and (51 + TQ[0][1]) & 7 != 3, 'border line on a badline'
@@ -501,7 +566,7 @@ def emit(path):
          f'GATEOFF = {(END_START + CONTRACT) * 2}', f'MUTE = {(END_START + CONTRACT) * 2 + 60}',
          f'FLASH = {(END_START + CONTRACT + 21) * 2}',
          f'RESETF = {(END_START + CONTRACT + 21) * 2 + 19 + 50}', f'GLOWEV = ${glow_at:04x}',
-         f'GATEON = {(INTRO + 25) * 2}', f'PENY = {TQ[0][1]}', '']
+         f'PENY = {TQ[0][1]}', '']
     def block(addr, data):
         L.append(f'* = ${addr:04x}')
         for i in range(0, len(data), 16):
@@ -527,6 +592,14 @@ def emit(path):
     for a, st in zip(saddr, streams):
         block(a, st)
     block(glow_at, glow)
+    mev = music_events(); nlo, nhi = note_table()
+    L.append(f'NOTELO = ${MUSIC_A:04x}'); L.append(f'NOTEHI = ${MUSIC_A + 96:04x}')
+    L.append(f'INSTWV = ${MUSIC_A + 192:04x}'); L.append(f'INSTAD = ${MUSIC_A + 196:04x}')
+    L.append(f'INSTSR = ${MUSIC_A + 200:04x}'); L.append(f'MUSICEV = ${MUSIC_A + 256:04x}')
+    block(MUSIC_A, nlo + nhi + [i[0] for i in INSTR] + [i[1] for i in INSTR] + [i[2] for i in INSTR])
+    block(MUSIC_A + 256, mev)
+    assert MUSIC_A + 256 + len(mev) < 0xfff0
+    print(f'music: {len(mev) // 4} events, ends at ${MUSIC_A + 256 + len(mev):04x}')
     print(f'glow: {len(glow) // 3} colour changes at ${glow_at:04x}')
     os.makedirs(os.path.dirname(path), exist_ok=True)
     open(path, 'w').write('\n'.join(L) + '\n')

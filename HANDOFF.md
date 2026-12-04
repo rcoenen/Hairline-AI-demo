@@ -330,8 +330,17 @@ experiments. Read-only for this project.
   $0400-$07ff (free: the demo starts at $0801), and `tools/build_disk.sh` refuses to build if
   the loader would reach $0801 or the demo $cf00. Lesson: memory is nearly full; every data
   change needs that check, and the build now does it.
-- Music (Rob chose it, 12-04): planned, not started. 150 BPM so a caption is 4 bars, chords
-  Am F C G; voice 1 bass (filter still follows the line), voice 2 fast chord arpeggio, voice 3
-  a lead (later drawn by the oscilloscope scene).
+- Music, first version (12-04). 150 BPM, so a caption (160 ticks) is 4 bars; the credit captions
+  were retimed to 2 and 3 bars. Chords Am F C G per caption, then Am F | C G Am | F G Am Am.
+  Voice 1: the drone while the word is written, then a plucked eighth-note bass, always through
+  the low-pass whose cutoff follows the line. Voice 2: a fast 0-3-7 / 0-4-7 arpeggio, one step
+  per frame, from the pull. Voice 3: a triangle lead on captions 2 and 3 and on the thanks.
+  Everything is released at `GATEOFF`, silent at `MUTE`. `music_events()` in `gen_hairline.py`
+  writes 312 timed events; `music` in the IRQ plays them. Note and instrument tables and events
+  live in the RAM under the KERNAL ($e000, a fifth disk piece); the code ends at $1378 of $1400.
+  Checked: `tools/music_check.py` on a VICE recording (`-sounddev wav`, needs real time, no warp)
+  finds the right bass note in all 21 bars, peak about 1/3 of full scale, silence after the mute.
+  The music data read from the running disk matches the build. Arpeggio and lead are not
+  measured. Nobody but Rob can judge whether it sounds good.
 - Git: repository created 12-04 at Rob's request, first commit on `main`. `build/` is
   ignored; run `tools/build_disk.sh` to regenerate everything. No remote.

@@ -80,6 +80,16 @@ gptr    = $4d           ; 2, next glow colour event
 bbord   = $4f           ; per buffer (2): y of the line through the borders, 0 = none
 nbord   = $51
 bline   = $52           ; raster line for irqb
+mptr    = $53           ; 2, next music event (IRQ only, like everything below)
+mcmd    = $55
+marg    = $56
+vnote   = $57           ; per voice (3): note (MIDI - 24), 0 = none yet
+vwave   = $5a           ; per voice: waveform without gate
+vchord  = $5d           ; per voice: 0, or arpeggio chord
+vtrig   = $60           ; per voice: gate on at the next frame
+vstep   = $63           ; arpeggio step 0..2
+mt0     = $64
+mt1     = $65
 
 ; ------------------------------------------------------------------ start
 * = $0801
@@ -105,7 +115,7 @@ prologue
         ldx #$02
 -       sta $00,x
         inx
-        cpx #$58
+        cpx #$68
         bne -
         rts
 
@@ -186,24 +196,22 @@ common
         and #$fc
         ora #2
         sta $dd00
-        ; SID: voice 1 pulse at about 110 Hz through a resonant low-pass, gate later
+        ; SID: notes come from the music events; voice 1 goes through a resonant low-pass
+        ; whose cutoff follows the line (CUT)
         ldx #$18
         lda #0
 -       sta $d400,x
         dex
         bpl -
-        lda #$51
-        sta $d400
-        lda #$07
-        sta $d401
-        lda #$08
+        lda #$08                ; pulse widths: voice 1 moves (IRQ), 2 and 3 fixed
         sta $d403
-        lda #$a0                ; attack 0.5 s
-        sta $d405
-        lda #$f9                ; sustain full, release 0.75 s
-        sta $d406
-        lda #$40
-        sta $d404
+        sta $d40a
+        lda #$06
+        sta $d411
+        lda #<MUSICEV
+        sta mptr
+        lda #>MUSICEV
+        sta mptr+1
         lda #$10
         sta $d416
         lda #$61
@@ -1015,22 +1023,19 @@ irq     pha
 +       clc
         adc #5
         sta $d403
-        lda frame+1             ; gate on once the pen's pixel waits
-        cmp #>GATEON
-        bne +
-        lda frame
-        cmp #<GATEON
-        bne +
-        lda #$41
-        sta $d404
-+       lda frame+1             ; the ending: release the note, then silence
+        jsr music
+        lda frame+1             ; the ending: release every voice, then silence
         cmp #>GATEOFF
         bne +
         lda frame
         cmp #<GATEOFF
         bne +
-        lda #$40
+        lda vwave
         sta $d404
+        lda vwave+1
+        sta $d40b
+        lda vwave+2
+        sta $d412
 +       lda frame+1
         cmp #>MUTE
         bne +
@@ -1071,6 +1076,113 @@ irq     pha
         tax
         pla
 nmi     rti
+
+; ------------------------------------------------------------------ music
+; Events due this frame (MUSICEV, from tools/gen_hairline.py), then every voice's frequency:
+; its note plus, for an arpeggio, 0/3/7 or 0/4/7 semitones in turn, one per frame.
+music   ldy #1
+        lda (mptr),y            ; event frame, high byte
+        cmp frame+1
+        bcc mdue
+        bne mupd
+        dey
+        lda (mptr),y
+        cmp frame
+        beq mdue
+        bcs mupd
+mdue    ldy #2
+        lda (mptr),y
+        sta mcmd
+        iny
+        lda (mptr),y
+        sta marg
+        lda mcmd
+        and #3
+        tax                     ; voice
+        lda mcmd
+        lsr
+        lsr
+        and #7
+        bne +
+        lda marg                ; 0: note on, gate off now and on next frame
+        sta vnote,x
+        ldy voff,x
+        lda vwave,x
+        sta $d404,y
+        lda #1
+        sta vtrig,x
+        jmp mnext
++       cmp #1
+        bne +
+        ldy voff,x              ; 1: gate off
+        lda vwave,x
+        sta $d404,y
+        jmp mnext
++       cmp #2
+        bne +
+        ldy marg                ; 2: instrument
+        lda INSTWV,y
+        sta vwave,x
+        lda INSTAD,y
+        sta mt0
+        lda INSTSR,y
+        sta mt1
+        ldy voff,x
+        lda mt0
+        sta $d405,y
+        lda mt1
+        sta $d406,y
+        jmp mnext
++       lda marg                ; 3: chord
+        sta vchord,x
+mnext   lda mptr
+        clc
+        adc #4
+        sta mptr
+        bcc music
+        inc mptr+1
+        jmp music
+
+mupd    inc vstep
+        lda vstep
+        cmp #3
+        bcc +
+        lda #0
+        sta vstep
++       ldx #2
+mvoice  lda vnote,x
+        beq mnone
+        lda vchord,x
+        asl
+        asl
+        ora vstep
+        tay
+        lda chordofs,y
+        clc
+        adc vnote,x
+        tay
+        lda NOTELO,y
+        sta mt0
+        lda NOTEHI,y
+        sta mt1
+        ldy voff,x
+        lda mt0
+        sta $d400,y
+        lda mt1
+        sta $d401,y
+        lda vtrig,x
+        beq mnone
+        lda vwave,x
+        ora #1
+        sta $d404,y
+        lda #0
+        sta vtrig,x
+mnone   dex
+        bpl mvoice
+        rts
+
+voff     !byte 0, 7, 14
+chordofs !byte 0, 0, 0, 0,  0, 3, 7, 0,  0, 4, 7, 0
 
 ; The line through the side borders: border colour on raster line bline only, written right
 ; at the start of that line and of the next, then back to the main interrupt at line 252.
