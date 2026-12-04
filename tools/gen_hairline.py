@@ -12,6 +12,7 @@ The record also holds the cell rectangle to clear before drawing, rain and windo
 import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import script_font
+import logo
 
 N = 128            # points per keyframe (x in bytes 0..127, y in 128..255 of one page)
 NT = 255           # points of the written word
@@ -580,6 +581,26 @@ def note_table():
     return lo, hi
 
 
+# ------------------------------------------------------------------ logo
+# In the blank caption slot: columns lo..hi-1 of the logo block (16 x 16 cells, screen columns
+# 12-27, rows 0-15) are shown. It wipes in left to right, holds, and wipes out left to right.
+LOGO_C0 = 12
+LOGO_K = next(i for i, c in enumerate(CAPTIONS) if not c[0])
+LOGO_T0 = CAP_AT[LOGO_K]
+LOGO_LEN = sum(CAPTIONS[LOGO_K][1:])
+LOGO_A = 0xf500                         # bitmap 2 KB, colours, lo/hi tables (under the KERNAL)
+
+
+def logo_state(T):
+    i = T - LOGO_T0
+    if not 0 <= i < LOGO_LEN: return 0, 0
+    wipe = 16
+    if i < wipe: return 0, i + 1
+    out = LOGO_LEN - 6 - wipe
+    if i < out: return 0, 16
+    return min(16, i - out + 1), 16
+
+
 def emit(path):
     global pc, ri
     assert (51 + HY) & 7 != 3 and (51 + TQ[0][1]) & 7 != 3, 'border line on a badline'
@@ -643,6 +664,18 @@ def emit(path):
     assert MUSIC_A + 256 + len(mev) <= CUT_A, hex(MUSIC_A + 256 + len(mev))
     L.append(f'MUSICCODE = ${MUSICCODE:04x}')
     print(f'music: {len(mev) // 4} events, ends at ${MUSIC_A + 256 + len(mev):04x}')
+    canvas, colours, _, _ = logo.convert()
+    st = [logo_state(LOGO_T0 + i) for i in range(LOGO_LEN)]
+    assert LOGO_LEN <= 128
+    block(LOGO_A, logo.cells(canvas))
+    block(LOGO_A + 0x800, [c for row in colours for c in row])
+    block(LOGO_A + 0x900, [lo for lo, _ in st]); block(LOGO_A + 0x980, [hi for _, hi in st])
+    L.append(f'LOGOBM = ${LOGO_A:04x}'); L.append(f'LOGOCOL = ${LOGO_A + 0x800:04x}')
+    L.append(f'LOGOLO = ${LOGO_A + 0x900:04x}'); L.append(f'LOGOHI = ${LOGO_A + 0x980:04x}')
+    L.append(f'LOGOT0 = {LOGO_T0}'); L.append(f'LOGOLEN = {LOGO_LEN}'); L.append(f'LOGOC0 = {LOGO_C0}')
+    logocode = (CUT_A + SND + 15) & ~15          # between the filter table and the box table
+    assert logocode + 0x160 <= BOXT, hex(logocode)
+    L.append(f'LOGOCODE = ${logocode:04x}')
     print(f'glow: {len(glow) // 3} colour changes at ${glow_at:04x}')
     os.makedirs(os.path.dirname(path), exist_ok=True)
     open(path, 'w').write('\n'.join(L) + '\n')
@@ -698,6 +731,11 @@ def preview():
         ink = Image.new('1', (320, 200), 0)
         draw_runs(ink, runs_of(T))
         if rec[T]['bord']: ink.putpixel((319, rec[T]['bord']), 1)
+        lo, hi = logo_state(T)
+        if hi > lo:
+            if not hasattr(preview, 'logo'): preview.logo = logo.convert()[0]
+            part = preview.logo.crop((lo * 8, 0, hi * 8, 128))
+            ink.paste(1, ((LOGO_C0 + lo) * 8, 0), part)
         frames.append(ink)
         ink.convert('RGB').save(f'build/frames/{T:04d}.png')
     picks = list(range(0, TICKS, 14))

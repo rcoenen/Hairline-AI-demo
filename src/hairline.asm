@@ -93,6 +93,13 @@ vtrig   = $60           ; per voice: gate on at the next frame
 vstep   = $63           ; arpeggio step 0..2
 mt0     = $64
 mt1     = $65
+blo     = $68           ; per buffer (2): logo columns blo..bhi-1 shown
+bhi     = $6a
+nlo     = $6c           ; for this picture
+nhi     = $6d
+lcol    = $6e           ; the logo's cell colours are on the screens
+lmask   = $6f           ; $ff copy a column, 0 clear it
+lcolumn = $70
 
 ; ------------------------------------------------------------------ start
 * = $0801
@@ -118,7 +125,7 @@ prologue
         ldx #$02
 -       sta $00,x
         inx
-        cpx #$68
+        cpx #$71
         bne -
         rts
 
@@ -382,7 +389,7 @@ store   lda nbord           ; the line reaches the right border: plot pixel 319 
         ror
         tax
         inc RCOUNT,x
-present
+present jsr dologo
         lda #1
         sta swapreq
         jmp main
@@ -1262,5 +1269,173 @@ chordofs !byte 0, 0, 0, 0,  0, 3, 7, 0,  0, 4, 7, 0
 
 ; The line through the side borders: border colour on raster line bline only, written right
 musicend
+
+* = LOGOCODE                    ; also under the KERNAL, between the filter and box tables
+; ------------------------------------------------------------------ the logo
+; In its slot the logo wipes in and out by cell columns (LOGOLO/LOGOHI per tick, from
+; tools/gen_hairline.py). Each buffer remembers its columns; only the difference is copied or
+; cleared. The logo's cell colours are written to both screens for the length of the slot.
+dologo  lda #0
+        sta nlo
+        sta nhi
+        lda tl
+        sec
+        sbc #<LOGOT0
+        tay
+        lda th
+        sbc #>LOGOT0
+        bcc dlout               ; before the slot
+        bne dlout               ; long after it
+        cpy #LOGOLEN
+        bcs dlout
+        lda LOGOLO,y
+        sta nlo
+        lda LOGOHI,y
+        sta nhi
+        lda lcol                ; first tick of the slot: the colours
+        bne dldiff
+        lda #1
+        sta lcol
+        jsr logocolours
+        jmp dldiff
+dlout   lda lcol                ; after the slot: colours back to the line's grey
+        beq dldiff
+        lda #0
+        sta lcol
+        jsr logocolours
+dldiff  ldx back
+        lda nlo
+        cmp blo,x
+        bne +
+        lda nhi
+        cmp bhi,x
+        beq dldone
++       ldx #15                 ; every column whose state differs
+dlcol   stx lcolumn
+        lda #0                  ; want: nlo <= c < nhi
+        cpx nlo
+        bcc +
+        cpx nhi
+        bcs +
+        lda #$ff
++       sta lmask
+        ldy back                ; had: blo <= c < bhi
+        txa
+        cmp blo,y
+        bcc dlnot
+        cmp bhi,y
+        bcs dlnot
+        lda #$ff
+        bne +
+dlnot   lda #0
++       cmp lmask
+        beq +
+        jsr logocolumn
++       ldx lcolumn
+        dex
+        bpl dlcol
+        ldx back
+        lda nlo
+        sta blo,x
+        lda nhi
+        sta bhi,x
+dldone  rts
+
+; One cell column (lcolumn) of the logo into the back buffer: copied (lmask $ff) or cleared.
+logocolumn
+        lda lcolumn
+        clc
+        adc #LOGOC0
+        asl
+        asl
+        asl
+        sta tmp                 ; row 0 of the column: basehi:(LOGOC0 + c) * 8
+        lda basehi
+        sta tmp+1
+        lda lcolumn             ; source: LOGOBM + c * 128
+        lsr
+        sta ppx+1
+        lda #0
+        ror
+        clc
+        adc #<LOGOBM
+        sta ppx
+        lda ppx+1
+        adc #>LOGOBM
+        sta ppx+1
+        ldx #16
+lcrow   ldy #7
+-       lda (ppx),y
+        and lmask
+        sta (tmp),y
+        dey
+        bpl -
+        lda ppx
+        clc
+        adc #8
+        sta ppx
+        bcc +
+        inc ppx+1
++       lda tmp
+        clc
+        adc #<320
+        sta tmp
+        lda tmp+1
+        adc #>320
+        sta tmp+1
+        dex
+        bne lcrow
+        rts
+
+; The logo's 16 x 16 cell colours on both screens (lcol 1), or the line's grey back (lcol 0).
+logocolours
+        lda #<($4000 + LOGOC0)
+        sta tmp
+        lda #>($4000 + LOGOC0)
+        sta tmp+1
+        lda #<LOGOCOL
+        sta ppx
+        lda #>LOGOCOL
+        sta ppx+1
+        lda #16
+        sta lgrows
+lgrow   ldy #15
+-       lda (ppx),y
+        ldx lcol
+        bne +
+        lda #$f0
++       sta (tmp),y
+        pha
+        lda tmp+1
+        clc
+        adc #$40                ; screen 1, $4000 further
+        sta tmp+1
+        pla
+        sta (tmp),y
+        lda tmp+1
+        sec
+        sbc #$40
+        sta tmp+1
+        dey
+        bpl -
+        lda ppx
+        clc
+        adc #16
+        sta ppx
+        bcc +
+        inc ppx+1
++       lda tmp
+        clc
+        adc #40
+        sta tmp
+        bcc +
+        inc tmp+1
++       dec lgrows
+        bne lgrow
+        rts
+lgrows  !byte 0
+
+logoend
 !if codeend > REC { !error "code runs into the records at ", REC }
-!if musicend > $fff0 { !error "music code runs into the vectors" }
+!if musicend > LOGOBM { !error "music code runs into the logo" }
+!if logoend > BXC0 { !error "logo code runs into the box table" }

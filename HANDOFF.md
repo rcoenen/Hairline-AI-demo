@@ -358,9 +358,13 @@ experiments. Read-only for this project.
   pixel); bass right in all 29 bars (`tools/music_check.py`, now limited to the bass range);
   disk boots from stripes to reset. `tools/shots.py` now matches by expected time: long
   identical stretches (the logo slot) made the old matcher lose track.
-- Logo (Rob, 12-04): use the Claude Opus logo, vertical: orange star on top, big, "Claude",
-  "opus 5.5" below, little empty space. Rob says logos are fine in C64 demos; it is Anthropic's
-  trademark and Rob's decision. Waiting for the file at `assets/claude-opus-logo.png`; images
-  pasted into the chat are not files the tools can read.
+- Logo (Rob, 12-04): the Claude Opus logo, vertical (star, "Claude", "opus 5.5"), from Rob's
+  file `assets/claude-opus-logo.png` (Anthropic's trademark; Rob decided, see AGENTS.md).
+  `tools/logo.py` converts it to a 16 x 16 cell hires block, screen columns 12-27, rows 0-15, so
+  it sits on the horizon: the star 60 px tall in C64 orange (8; light red is nearest by numbers
+  but VICE draws it pink), the text white. In the three-bar slot after "by" it wipes in by cell
+  columns, holds, and wipes out (`dologo`, per-buffer column state, only differences drawn;
+  code at $ee10 between the filter and box tables, data at $f500). Checked: 25 screenshots of
+  the slot, all exact (one mid-frame capture explained).
 - Git: repository created 12-04 at Rob's request, first commit on `main`. `build/` is
   ignored; run `tools/build_disk.sh` to regenerate everything. No remote.
